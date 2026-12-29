@@ -2,7 +2,7 @@
    window.PtoTrainingMetricsChart — 训练指标折线图（纯原生、无依赖、自绘 SVG）
    抽自 component-preview.html 的提案 pattern；scope: .pto-tmchart*
    render(container, spec) -> controller
-   spec = { steps[], series[{id,label,key,colorVar,axis,emphasis,connectNulls}], data{key:[]},
+   spec = { steps[], series[{id,label,key,colorVar,axis,emphasis,connectNulls,area}], data{key:[]},
             anomalies[{step,seriesId}], referenceLines[{value,label,color,axis}], interestWindow, cursor,
             onBrush(win), onCursorHover(step), options, legend }
    controller = { setInterestWindow, setCursor, setData, setAnomalyVisible, destroy }
@@ -13,7 +13,7 @@
   const el = (n, a) => { const e = document.createElementNS(SVGNS, n); if (a) for (const k in a) e.setAttribute(k, a[k]); return e; };
   const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let clipSeq = 0;  // clipPath id 计数：同页多图共存时 id 不能撞
+  let svgSeq = 0;  // 同页多图的裁剪路径和渐变使用独立 ID
 
   function render(container, spec) {
     const host = typeof container === 'string' ? document.querySelector(container) : container;
@@ -144,7 +144,7 @@
     // 指定了 yDomain 时给折线层加裁剪：域外线段（如跌到 0 的事故段）不许画到坐标区外面去
     const gLines = el('g'); svg.appendChild(gLines);
     if (spec.yDomain) {
-      const clipId = 'pto-tmchart-clip-' + (clipSeq += 1);
+      const clipId = 'pto-tmchart-clip-' + (++svgSeq);
       const defs = el('defs');
       const cp = el('clipPath', { id: clipId });
       cp.appendChild(el('rect', { x: P.l, y: P.t, width: plotW, height: plotH }));
@@ -164,18 +164,25 @@
     /* connect（= series.connectNulls）：空点不断线，直接连到下一个实测点。
        稀疏序列（如 val loss/acc 只在 epoch 采样点有值、其余为 null）必须开这个，
        否则每个点都是孤立的 moveto、一条线段都画不出来 —— 图上看着就是"这条曲线没画"。 */
-    const buildPath = (arr, ax, stepped, connect) => {
+    const buildPath = (arr, ax, stepped, connect, area = false) => {
       let d = '';
       let prev = null;
+      let firstX;
+      // 每段由最后一个实测点向下闭合，缺测区和未采集区留空。
+      const endSegment = () => {
+        if (area && prev) d += ' V ' + (P.t + plotH) + ' H ' + firstX + ' Z';
+        prev = null;
+      };
       steps.forEach((st, i) => {
         const v = arr[i];
-        if (v == null || !isFinite(v)) { if (!connect) prev = null; return; }
+        if (v == null || !isFinite(v)) { if (!connect) endSegment(); return; }
         const x = mapX(st).toFixed(1), y = mapY(v, ax).toFixed(1);
-        if (!prev) d += 'M ' + x + ' ' + y;
+        if (!prev) { firstX = x; d += 'M ' + x + ' ' + y; }
         else if (stepped) d += ' L ' + x + ' ' + prev.y + ' L ' + x + ' ' + y;
         else d += ' L ' + x + ' ' + y;
         prev = { x, y };
       });
+      endSegment();
       return d;
     };
     // 中心移动平均（零相位）+ 端点对称收缩：避免 EMA 单边滞后把上升/下降端点（如 2100）拉偏。
@@ -201,14 +208,25 @@
       const raw = spec.data[s.key];
       const cls = 'pto-tmchart__line' + (s.emphasis ? ' pto-tmchart__line--emph' : '');
       const cn = !!s.connectNulls;
+      const values = smoothing > 0 ? smoothSeries(raw, smoothing) : raw;
+      if (s.area) {
+        const id = 'pto-tmchart-area-' + (++svgSeq);
+        const defs = svg.querySelector('defs') || svg.insertBefore(el('defs'), svg.firstChild);
+        const gradient = el('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+        gradient.appendChild(el('stop', { offset: 0, 'stop-color': color, 'stop-opacity': 0.42 }));
+        gradient.appendChild(el('stop', { offset: 1, 'stop-color': color, 'stop-opacity': 0.01 }));
+        defs.appendChild(gradient);
+        gLines.prepend(el('path', {
+          class: 'pto-tmchart__area', d: buildPath(values, s.axis, s.curve === 'step', cn, true),
+          fill: 'url(#' + id + ')', 'pointer-events': 'none',
+        }));
+      }
       if (smoothing > 0) {
         const base = el('path', { class: 'pto-tmchart__line', d: buildPath(raw, s.axis, s.curve === 'step', cn), stroke: color });
         base.style.opacity = '0.22';  // 原走势淡化但不消失
         gLines.appendChild(base);
-        gLines.appendChild(el('path', { class: cls, d: buildPath(smoothSeries(raw, smoothing), s.axis, s.curve === 'step', cn), stroke: color }));
-      } else {
-        gLines.appendChild(el('path', { class: cls, d: buildPath(raw, s.axis, s.curve === 'step', cn), stroke: color }));
       }
+      gLines.appendChild(el('path', { class: cls, d: buildPath(values, s.axis, s.curve === 'step', cn), stroke: color }));
     });
 
     // 状态

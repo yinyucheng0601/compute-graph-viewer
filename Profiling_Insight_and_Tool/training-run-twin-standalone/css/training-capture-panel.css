@@ -1,0 +1,143 @@
+/* Keep the same time machine when the standalone window chrome is hidden. */
+.dc-board-header:not([hidden]) {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--surface-1);
+}
+.dc-board-header .dc-title,
+.capture-row,
+#captureActions,
+#captureShards {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dc-board-header .dc-title {
+  min-width: 0;
+  color: var(--foreground-secondary);
+  font: var(--type-body-sm, var(--text-body-sm));
+}
+#captureMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-board-header h2 {
+  margin: 0;
+  color: var(--foreground);
+  font: 700 18px/24px var(--font-sans);
+}
+.dc-board-header .dc-state {
+  flex: none;
+  color: color-mix(in srgb, var(--primary) 72%, var(--foreground));
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border: 0;
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  font: var(--type-body-sm, var(--text-body-sm));
+}
+.dc-board-header[data-phase="done"] .dc-state { color: var(--success); }
+.dc-board-header[data-phase="done"] .wzh-tm-fill::after { animation: none; opacity: 0; }
+.dc-board-header .wzh-tm-widget { padding: var(--space-2); margin-inline: calc(-1 * var(--space-2)); }
+/* A newly attached job already has history. Do not animate it up from zero. */
+[data-capture-host] .dc-board-header:not([data-phase="finishing"]) .wzh-tm-fill { transition: none; }
+.dc-board-header .wzh-tm-fill::after { animation-duration: 6s; }
+.dc-board-header .wzh-tm-compact,
+.dc-board-header .wzh-tm-track { flex: 1; min-width: 0; }
+.dc-board-header .wzh-tm-compact-steps,
+.dc-board-header .wzh-tm-compact-elapsed { font-size: 14px; }
+
+#dockPanelCapture:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+  gap: var(--space-4);
+  min-height: 0;
+  overflow: auto;
+  font: var(--type-body, var(--text-body));
+}
+#dockPanelCapture > * { max-width: none; min-width: 0; }
+.capture-trend {
+  display: grid;
+  grid-template-rows: auto minmax(96px, 1fr);
+  gap: var(--space-1);
+}
+.capture-row { justify-content: space-between; flex-wrap: wrap; }
+.capture-row span, .capture-entry > span:first-child {
+  font: var(--type-body-sm, var(--text-body-sm));
+  color: var(--foreground-secondary);
+  font-variant-numeric: tabular-nums;
+}
+#captureChart { min-width: 0; min-height: 0; position: relative; }
+#captureChart > svg { position: absolute; inset: 0; height: 100%; width: 100%; }
+#captureShards {
+  min-width: 0;
+  overflow-x: auto;
+  gap: var(--space-1);
+  scrollbar-width: thin;
+}
+#captureShards:empty, #captureActions:empty { display: none; }
+#captureShards button { flex: 1; }
+#captureShards button, .capture-entry button {
+  font: var(--type-body-sm, var(--text-body-sm));
+  min-height: 28px;
+  padding-inline: var(--space-2);
+}
+.capture-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.capture-summary:where(:not(.msds-capability-card)) {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+.capture-summary p { margin: 0; color: var(--foreground-secondary); font: var(--type-body, var(--text-body)); }
+.capture-summary.msds-capability-card {
+  /* MS Tools Design System 0.1.8, themes/tokens.css. V2 has its own theme root. */
+  --capability-gradient: linear-gradient(115deg, #ff9275, #c477e9 28%, #6268f3 52%, #35bce9 76%, #64dbd3);
+  align-self: start;
+}
+#captureActions { flex-wrap: wrap; }
+.capture-entry {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 36px;
+  font: var(--type-body, var(--text-body));
+  overflow-wrap: anywhere;
+}
+[data-capture-host] #dockPanelLog > :not(.capture-log) { display: none; }
+[data-capture-host] #dockPanelLog:not([hidden]) { display: block; overflow: auto; }
+#bottomDock .twin-dock-tablist { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.twin-dock-tablist .twin-dock-tab { flex: none; white-space: nowrap; }
+@media (min-width: 520px) and (max-width: 760px) {
+  #dockPanelCapture:not([hidden]) { grid-template-columns: minmax(0, 1fr) 44%; gap: var(--space-2); }
+  #captureShards button { padding-inline: var(--space-1); }
+  .capture-trend .capture-row { gap: 0; }
+}
+@media (max-width: 519px) {
+  #dockPanelCapture:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .capture-trend { min-height: 172px; }
+  .capture-summary { grid-row: 1; padding: var(--space-2); gap: var(--space-1); }
+  .capture-entry { grid-template-columns: 76px minmax(0, 1fr) auto; }
+}
+@media (max-height: 640px) {
+  #dockPanelCapture:not([hidden]) { padding: var(--space-1) var(--space-2); }
+  .capture-summary { padding: var(--space-2); gap: var(--space-1); }
+  .capture-trend { grid-template-rows: auto minmax(64px, 1fr); }
+}
+@media (max-width: 480px) {
+  #captureMeta { display: none; }
+  .dc-board-header .wzh-tm-compact-steps,
+  .dc-board-header .wzh-tm-compact-elapsed { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dc-board-header .wzh-tm-fill { transition: none; }
+}
