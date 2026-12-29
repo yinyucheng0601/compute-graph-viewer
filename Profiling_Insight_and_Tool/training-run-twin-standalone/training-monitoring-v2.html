@@ -27,6 +27,8 @@
   <link rel="stylesheet" href="./css/model-graphviz-pattern.css">
   <link rel="stylesheet" href="./css/model-training-graphviz-pattern.css">
   <link rel="stylesheet" href="./css/training-run-twin.css">
+  <link rel="stylesheet" href="./css/msds-capture.css">
+  <link rel="stylesheet" href="./css/training-capture-panel.css">
   <link rel="stylesheet" href="./css/timeline-swimlane.css">
   <!-- 底部 dock「Timeline」页签的按 Rank 训练步泳道(js/training-rank-swimlane.js)：
        架构复用 hpc-topology-viewer combo-workbench 的生命周期泳道，内容按本页故事重排 -->
@@ -2681,6 +2683,14 @@
       </div>
     </header>
 
+    <!-- 嵌入时由宿主将原生 progressTopbar 移到这里，沿用原有时光机和回放交互。 -->
+    <header class="dc-board-header" hidden>
+      <div class="dc-title">
+        <h2 id="captureModel"></h2>
+        <span class="twin-status dc-state" role="status"></span>
+        <span id="captureMeta"></span>
+      </div>
+    </header>
     <div class="pto-ide-frame__body">
       <nav class="pto-ide-frame__activity-rail pto-ide-frame__standalone-chrome" data-ide-slot="activity-rail" aria-label="Activity rail">
         <button class="btn btn-icon btn-ghost pto-ide-frame__rail-button is-selected" type="button" aria-label="Explorer" title="Explorer" aria-pressed="true">
@@ -3172,7 +3182,7 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
           </section>
 
           <section class="pto-ide-frame__pane pto-ide-frame__bottom-dock" data-ide-pane="bottom-panel" data-ide-bottom-dock id="bottomDock">
-            <!-- 底部 dock 三页签：Timeline / 制品 / 事件流（后两者原为训练监控列的卡片，移入此处） -->
+            <!-- 所有底部面板共用同一个可调整高度的 dock。 -->
             <div class="pto-ide-frame__bottom-view" data-ide-bottom-panel="visualization" id="twinTimeline">
               <header class="pto-ide-frame__pane-header">
                 <div class="pto-ide-frame__terminal-tablist twin-dock-tablist" role="tablist" aria-label="底部面板">
@@ -3195,6 +3205,9 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
                   <button class="pto-ide-frame__terminal-tab twin-dock-tab" type="button" role="tab"
                           id="dockTabFeed" data-dock-tab="feed"
                           aria-selected="false" aria-controls="dockPanelFeed" tabindex="-1">事件流</button>
+                  <button class="pto-ide-frame__terminal-tab twin-dock-tab" type="button" role="tab"
+                          id="dockTabCapture" data-dock-tab="capture"
+                          aria-selected="false" aria-controls="dockPanelCapture" tabindex="-1">性能采集</button>
                 </div>
                 <!-- 底栏关闭:收起整个 Timeline dock(与顶栏 #twinTimelineToggle 是同一个开关,
                      见下方脚本里 window.PtoTrainingTwinTimelineDock.setVisible(false)) -->
@@ -3217,6 +3230,19 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
               <div class="pto-ide-frame__pane-body twin-dock-panel" id="dockPanelFeed"
                    role="tabpanel" aria-labelledby="dockTabFeed" data-dock-panel="feed" hidden>
                 <div class="twin-feed" id="feed"></div>
+              </div>
+              <div class="pto-ide-frame__pane-body twin-dock-panel" id="dockPanelCapture"
+                   role="tabpanel" aria-labelledby="dockTabCapture" data-dock-panel="capture" tabindex="0" hidden>
+                <section class="capture-trend" aria-labelledby="captureMetric">
+                  <div class="capture-row"><strong id="captureMetric"></strong><span id="captureRange"></span></div>
+                  <div id="captureChart"></div>
+                  <div id="captureShards" role="group" aria-label="选择补采分片"></div>
+                </section>
+                <aside class="capture-summary" aria-labelledby="captureHeading">
+                  <div class="capture-row"><strong id="captureHeading"></strong><span id="captureStatus"></span></div>
+                  <p id="captureFinding" role="status"></p>
+                  <div id="captureActions" data-ms-theme="calc"></div>
+                </aside>
               </div>
               <!-- 训练日志:数据/渲染逻辑见 js/training-log-drawer.js,原为独立抽屉(.wzh-log-drawer),
                    现并入 Timeline dock 第四个页签,DOM id 保持不变以复用原 JS -->
@@ -3588,8 +3614,7 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
     })();
   </script>
   <script>
-    // 底部 dock 三页签：Timeline / 制品 / 事件流。
-    // 「制品」「事件流」原为训练监控列的卡片，移到这里与 Timeline 并列。
+    // 所有页签（包括性能采集）共用选择和键盘导航。
     (() => {
       const tablist = document.querySelector('.twin-dock-tablist');
       if (!tablist) return;
@@ -3597,6 +3622,7 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
       const tabs = Array.from(tablist.querySelectorAll('.twin-dock-tab'));
 
       function select(name) {
+        if (!tabs.some(tab => tab.dataset.dockTab === name)) return;
         tabs.forEach(tab => {
           const on = tab.dataset.dockTab === name;
           tab.classList.toggle('is-selected', on);
@@ -3610,6 +3636,7 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
         if (name === 'timeline') window.dispatchEvent(new Event('resize'));
         // 「性能」页签的 6 张 canvas 同理：隐藏时 getBoundingClientRect 为 0，切回来才能画
         if (name === 'perf') window.PtoTrainingMemoryPanel?.renderSoon();
+        tablist.dispatchEvent(new CustomEvent('dock-select', { detail: name }));
       }
 
       tabs.forEach(tab => tab.addEventListener('click', () => select(tab.dataset.dockTab)));
@@ -3617,10 +3644,11 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
       // ← / → 在页签间移动焦点（WAI-ARIA tablist 键盘约定）
       tablist.addEventListener('keydown', ev => {
         const step = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
-        if (!step) return;
+        if (!step && ev.key !== 'Home' && ev.key !== 'End') return;
         ev.preventDefault();
         const i = tabs.indexOf(document.activeElement);
-        const next = tabs[(( i < 0 ? 0 : i) + step + tabs.length) % tabs.length];
+        const next = ev.key === 'Home' ? tabs[0] : ev.key === 'End' ? tabs.at(-1)
+          : tabs[(Math.max(i, 0) + step + tabs.length) % tabs.length];
         next.focus();
         select(next.dataset.dockTab);
       });
@@ -3995,5 +4023,6 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
   <script src="./js/training-chat-panel.js"></script>
 
   <script src="./js/training-log-drawer.js"></script>
+  <script src="./js/training-capture-panel.js"></script>
 </body>
 </html>

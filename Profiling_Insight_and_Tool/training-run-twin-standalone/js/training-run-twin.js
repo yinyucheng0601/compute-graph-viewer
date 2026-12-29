@@ -3,6 +3,8 @@
   const setText = (id, text) => { const el = $(id); if (el) el.textContent = text; };
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const rand = (min, max) => min + Math.random() * (max - min);
+  // Only a dashboard attached to an external run follows the host's clock.
+  const attachedRun = document.body.hasAttribute("data-capture-host");
   const themeParam = new URLSearchParams(window.location.search).get("theme");
   let currentTheme = themeParam === "dark" || themeParam === "light"
     ? themeParam
@@ -636,7 +638,7 @@
     // 否则两个事故都会滑出默认「精度」8 图的可视范围——之前误设成 48230(与 15203 相差 33027 步),
     // 导致 loss_scale/z_loss 等默认卡片在冷启动时看起来是一条平直线,见 js/training-log-drawer.js
     // 顶部注释同步说明。
-    step: 21000,
+    step: attachedRun ? 0 : 21000,
     totalSteps: 120000,
     stepsPerEpoch: 2000,
     loss: 2.182,
@@ -651,7 +653,7 @@
 
   // 时光机「已训练时长」换算用：目标步耗时取自本页定位链案例(openPangu-2.0-Flash 稳态 T_iter 基线 ≤8.5s),
   // 比用 seen/tokps 反推(会被 target=3e12 tokens 的语料规模拉到几百天)更贴近一次训练的合理周期。
-  const TIME_MACHINE_STEP_SECONDS = 8.5;
+  const TIME_MACHINE_STEP_SECONDS = attachedRun ? 0.8 : 8.5;
 
   const TP_VALUES = [1, 2, 4, 8];
   const PP_VALUES = [1, 2, 4, 8, 16];
@@ -2213,6 +2215,17 @@
      它要按同一套时钟(step ↔ 墙钟)铺事件,并把点中的事件交回时光机,因此只读取汇总态,
      跳转一律走 applyViewStep / activateProblemLens,不另起一套 step 语义。 */
   window.PtoTrainingTimeMachine = {
+    setRunProgress: function (step, totalSteps) {
+      if (!attachedRun || !Number.isInteger(totalSteps) || !Number.isInteger(step)
+          || totalSteps < 1 || step < 0 || step > totalSteps) return;
+      if (step === liveStep && totalSteps === state.totalSteps) return;
+      const restarted = step < liveStep;
+      state.totalSteps = totalSteps;
+      liveStep = step;
+      // Preserve the view while scrubbing history. A restart returns to live.
+      if (isReplaying && !restarted) renderProgress();
+      else applyViewStep(step, { dragging: true });
+    },
     getState: function () {
       return {
         step: state.step,
@@ -2393,6 +2406,7 @@
      整网图适配器(training-monitoring-v2-deck.js)拿到的是这份数组的副本,画徽标时直接读 displayNum,
      不必也不应再关心 num/wzhNum 的分页规则。 */
   function visibleDiagnosisMarkers() {
+    if (attachedRun) return [];
     const wzh = isWzhTwinPage();
     return diagnosisMarkers
       .filter((m) => wzh || !m.wzhOnly)
@@ -6044,7 +6058,7 @@
       });
       ro.observe(monitorSidebar);
     }
-    setInterval(tick, 120000); // 每 2 分钟推进一次 step,图表与进度条同步刷新,不再频繁闪动
+    if (!attachedRun) setInterval(tick, 120000);
     applyDeepLinkDiagnosis(); // 放在 boot() 末尾:模拟真实点击卡片时机,此时图表/设备状态均已初始化完毕
   }
 

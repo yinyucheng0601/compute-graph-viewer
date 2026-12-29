@@ -501,12 +501,16 @@
   };
   function metricFlow(key) { return METRIC_FLOW[key] || 'fwd'; }
   // 默认勾每一类的 Top1,外加显式标了 defaultOn 的常驻项(单层激活值显存)
+  var attachedRun = document.body.hasAttribute('data-capture-host');
   var selectedMetrics = {};
-  METRIC_DEFS.forEach(function (m) { if (m.rank === 1 || m.defaultOn) selectedMetrics[m.key] = true; });
+  METRIC_DEFS.forEach(function (m) {
+    // 嵌入的性能任务给进度、采集页签留出高度，其余曲线仍可从下拉菜单勾选。
+    if (attachedRun ? m.key === 'layer_fwd_bwd_latency' : m.rank === 1 || m.defaultOn) selectedMetrics[m.key] = true;
+  });
 
   // 事故层(与问题标注一致):L33 q_proj 溢出 / L35 低精长尾 / L38 router 塌缩。曲线在这些层做出
   // 与问题一致的形变,让"整网哪几层有问题"在曲线与红色标注上互相印证。
-  var INCIDENT = { 33: 1, 35: 1, 38: 1 };
+  var INCIDENT = attachedRun ? {} : { 33: 1, 35: 1, 38: 1 };
   var DSA_LAYERS = { 0: 1, 3: 1, 6: 1, 9: 1, 12: 1, 15: 1, 18: 1, 21: 1, 24: 1, 27: 1, 30: 1, 33: 1, 36: 1, 39: 1, 42: 1, 45: 1 };
   var STAGE_STARTS = { 12: 1, 23: 1, 35: 1 };   // PP 分段边界(stageRanges 的非首段起点)
 
@@ -526,7 +530,7 @@
         // 噪声幅度整体收窄(曲线更平、抖动更小),事故层做出与红色标注一致的形变
         case 'grad_weight_l2_norm':               // 正常 0.001~0.1;L38 梯度爆炸越 1.0 阈值
           v = 0.02 + depth * 0.05 + wob(L, 1) * 0.006;
-          if (L === 38) v = 1.15; else if (inc) v = 0.34 + wob(L, 2) * 0.02;
+          if (inc && L === 38) v = 1.15; else if (inc) v = 0.34 + wob(L, 2) * 0.02;
           break;
         case 'hidden_states_std':                 // 缓慢小幅上行;事故层飙升(数值溢出)越 2.0
           v = 0.85 + depth * 0.7 + wob(L, 3) * 0.03;
@@ -534,15 +538,15 @@
           break;
         case 'attention_entropy':                 // 区间 3~6;DSA 层更聚焦(偏低),L38 过低越 2.0
           v = 4.8 - depth * 0.9 + wob(L, 4) * 0.26 + (dsa ? -0.55 : 0.28);
-          if (L === 38) v = 1.7;
+          if (inc && L === 38) v = 1.7;
           break;
         case 'layer_fwd_bwd_latency':             // ms;MoE 比 Dense 重,DSA 更重,L38 拖尾越 26
           v = 12 + (dense ? 0 : 4.5) + (dsa ? 3.2 : 0) + depth * 2 + wob(L, 5) * 0.55;
-          if (L === 38) v += 10;
+          if (inc && L === 38) v += 10;
           break;
         case 'layer_mfu':                         // %;GEMM 层高,MoE/事故层低,L38 跌破 40
           v = 68 - (dense ? 0 : 8) - (dsa ? 5 : 0) + wob(L, 6) * 1.5;
-          if (L === 38) v = 31;
+          if (inc && L === 38) v = 31;
           break;
         case 'effective_flops_ratio':             // %;访存重的层偏低,事故层跌破 70
           v = 88 - (dsa ? 9 : 0) - depth * 4 + wob(L, 7) * 1.3;
@@ -550,7 +554,7 @@
           break;
         case 'peak_activation_mem':               // GB;随深度累积,深层越 18 逼近 HBM 上限
           v = 8 + depth * 9 + (dsa ? 1.2 : 0) + wob(L, 8) * 0.28;
-          if (L === 38) v += 2.5;
+          if (inc && L === 38) v += 2.5;
           break;
         /* GB;本层自己持有的激活张量。数值口径来自定位链-openPangu-2.0-Flash.md 案例四 §5:
            dense 层 0.70、MoE 层约 0.78(DSA 层因注意力中间张量再多一点)、L38 因 expert
@@ -558,11 +562,11 @@
            激活值 36.2 GB / 56.6% 对得上 —— 改这里的常数要同步核对那个总和。 */
         case 'layer_activation_gb':
           v = dense ? 0.70 : 0.77 + (dsa ? 0.03 : 0) + wob(L, 11) * 0.012;
-          if (L === 38) v = 1.2;
+          if (inc && L === 38) v = 1.2;
           break;
         case 'hbm_bandwidth_util':                // %;注意力/KV 重的层带宽高,L38 越 95 打满
           v = 78 + (dsa ? 12 : 0) + depth * 4 + wob(L, 9) * 1.6;
-          if (L === 38) v = 98;
+          if (inc && L === 38) v = 98;
           if (v > 99.5) v = 99.5;
           break;
         case 'pp_transfer_bytes':                 // MB;分段边界出口张量更大,越 60 通信瓶颈
@@ -1072,8 +1076,14 @@
     var host = document.getElementById(HOST_ID);
     if (!host || !global.PtoModelArchitecture3dDeck) return;
 
+    // The short embedded viewport only has space for the main operator labels.
+    var preset = global.PtoModelArchitecture3dDeck.PRESETS['openpangu-flash'];
+    var landmarks = ['attn_all_gather', 'q_a_norm', 'attention_core', 'attn_reduce_scatter',
+      'pre_mlp_norm', 'expert_pool', 'moe_branch_add', 'block_post_norm'];
     controller = global.PtoModelArchitecture3dDeck.render(host, {
       preset: 'openpangu-flash',
+      config: attachedRun ? {sideRows: preset.sideRows.filter(row => landmarks.includes(row.ids[0]))} : undefined,
+      get showSideLabels() { return !attachedRun || host.clientWidth >= 500; },
       initialView: OVERVIEW_VIEW,
       initialTheme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
       showChrome: false,          // 工具栏用页面自己那条 .opv-topbar,不出组件自带的
