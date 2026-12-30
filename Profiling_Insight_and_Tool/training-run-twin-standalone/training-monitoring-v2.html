@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-monitor-api="3">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -28,7 +28,6 @@
   <link rel="stylesheet" href="./css/model-training-graphviz-pattern.css">
   <link rel="stylesheet" href="./css/training-run-twin.css">
   <link rel="stylesheet" href="./css/msds-capture.css">
-  <link rel="stylesheet" href="./css/training-capture-panel.css">
   <link rel="stylesheet" href="./css/timeline-swimlane.css">
   <!-- 底部 dock「Timeline」页签的按 Rank 训练步泳道(js/training-rank-swimlane.js)：
        架构复用 hpc-topology-viewer combo-workbench 的生命周期泳道，内容按本页故事重排 -->
@@ -938,7 +937,7 @@
     }
 
     /* ══ 容器2 布局 · 三列(训练监控 | 整网图 | infra)，底部 Timeline 由外层竖直分栏提供 ══
-       训练进度已迁回顶栏缩略部件(.wzh-tm-widget)，中列不再需要单独一行给「时光机」卡，
+       训练进度放在共用的大盘标题卡内，
        故只留单行，三列都占满整行高度。
        twin-center-scroll = CSS grid；子项用 grid-column/grid-row 显式定位，与 DOM 顺序无关。 */
     .twin-center-scroll {
@@ -2533,6 +2532,7 @@
       .wzh-notif-dock.is-open .wzh-notif-card { transform: translate3d(0, calc(var(--i) * var(--notif-step) * -1), 0); }
     }
   </style>
+  <link rel="stylesheet" href="./css/training-capture-panel.css">
 </head>
 <body class="train-twin-page" data-theme="dark" data-model="deepseek" data-task="pretrain" data-hardware="cluster2048">
   <section class="pto-ide-frame" data-ide-frame data-host="standalone" aria-label="Training Run Explainable Twin">
@@ -2611,41 +2611,7 @@
           </svg>
           <span>问题2释义</span>
         </a>
-        <!-- 训练进度:缩略显示形式(参照 training-monitoring.html 顶栏进度条),默认即显示训练时长,
-             不再靠悬浮展开——避免悬浮时部件变宽导致问题标记点跟着挪位、点不中。
-             progressTrack/Fill/Live/Thumb/Step/Elapsed 等 ID 与 renderProgress()/
-             renderDiagnosisMarkers() 的引用保持不变;.wzh-timemachine-card 类名保留供
-             training-run-twin.js 的 isWzhTwinPage()/is-replay 判定继续生效。 -->
-        <div class="wzh-timemachine-card wzh-tm-widget" id="progressTopbar" title="训练进度 · 点击查看时光全景（拖动轨道回放历史 step）">
-          <div class="wzh-tm-compact">
-            <div class="wzh-tm-track" id="progressTrack">
-              <div class="wzh-tm-live" id="progressLive"></div>
-              <div class="wzh-tm-fill" id="progressFill"></div>
-              <!-- 问题点标注由 renderDiagnosisMarkers() 注入到本轨 -->
-              <div class="wzh-tm-thumb" id="progressThumb" role="slider" tabindex="0"
-                   aria-label="时光机回放进度" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"></div>
-            </div>
-            <span class="wzh-tm-compact-steps">
-              <span id="progressStepCurrent">--</span><span class="wzh-tm-sep" aria-hidden="true">/</span><span class="wzh-tm-total" id="progressStepTotal">--</span>
-            </span>
-            <span class="wzh-tm-compact-elapsed">
-              <span class="wzh-tm-compact-divider"></span>
-              <strong id="progressElapsed">--</strong>
-            </span>
-          </div>
-        </div>
         <div class="pto-ide-frame__window-actions" data-ide-slot="window-controls" aria-label="Window controls">
-          <!-- 日志:训练全量/任务/系统日志入口,默认收起,置于主题切换左侧;点击后展开底部 Timeline
-               dock 并切到「日志」页签(#dockPanelLog),面板与逻辑见 js/training-log-drawer.js -->
-          <button class="pto-ide-frame__window-action" id="trainLogToggle" type="button" aria-controls="dockPanelLog" aria-expanded="false" aria-pressed="false" title="打开日志" aria-label="打开日志">
-            <svg class="pto-ide-frame__window-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"></path>
-              <path d="M15 3v5h5"></path>
-              <path d="M8 13h8"></path>
-              <path d="M8 17h8"></path>
-              <path d="M8 9h3"></path>
-            </svg>
-          </button>
           <!-- 主题切换:单一图标按钮(月亮/太阳互换),参照 pangu-moe-trainviz/op-rank-time.html 的 .opv-theme-toggle,
                避免和整网图组件内部的 opvTopThemeToggle/floatingThemeToggle 文字按钮重复出现两套主题开关 -->
           <button class="pto-ide-frame__window-action" id="themeToggle" type="button" aria-pressed="false" title="切换主题" aria-label="切换主题">
@@ -2683,12 +2649,29 @@
       </div>
     </header>
 
-    <!-- 嵌入时由宿主将原生 progressTopbar 移到这里，沿用原有时光机和回放交互。 -->
-    <header class="dc-board-header" hidden>
+    <header class="dc-board-header">
       <div class="dc-title">
         <h2 id="captureModel"></h2>
         <span class="twin-status dc-state" role="status"></span>
         <span id="captureMeta"></span>
+      </div>
+      <div class="wzh-timemachine-card wzh-tm-widget" id="progressTopbar" title="训练进度 · 点击查看时光全景（拖动轨道回放历史 step）">
+        <div class="wzh-tm-compact">
+          <div class="wzh-tm-track" id="progressTrack">
+            <div class="wzh-tm-live" id="progressLive"></div>
+            <div class="wzh-tm-fill" id="progressFill"></div>
+            <!-- 问题点标注由 renderDiagnosisMarkers() 注入到本轨 -->
+            <div class="wzh-tm-thumb" id="progressThumb" role="slider" tabindex="0"
+                 aria-label="时光机回放进度" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"></div>
+          </div>
+          <span class="wzh-tm-compact-steps">
+            <span id="progressStepCurrent">--</span><span class="wzh-tm-sep" aria-hidden="true">/</span><span class="wzh-tm-total" id="progressStepTotal">--</span>
+          </span>
+          <span class="wzh-tm-compact-elapsed">
+            <span class="wzh-tm-compact-divider"></span>
+            <strong id="progressElapsed">--</strong>
+          </span>
+        </div>
       </div>
     </header>
     <div class="pto-ide-frame__body">
@@ -2862,7 +2845,7 @@
       </nav>
 
       <div class="pto-ide-frame__workarea">
-        <div class="pto-ide-frame__split" data-ide-split="standalone-vertical" data-split-direction="vertical" data-sizes="72,28" data-min-size="360,140" data-pixel-sizes="0,320" data-storage-key="pto-ide-frame-standalone-standalone-vertical-v4">
+        <div class="pto-ide-frame__split" data-ide-split="standalone-vertical" data-split-direction="vertical" data-sizes="66,34" data-min-size="200,232" data-storage-key="pto-ide-frame-standalone-standalone-vertical-v5">
           <section class="pto-ide-frame__pane pto-ide-frame__pane--stack" data-ide-pane="main-row">
             <!-- 分析记录 / 问题诊断 侧栏 + 水平分栏按新布局(容器2)去除；main-content 独占全宽 -->
             <div class="wzh-main-row">
@@ -2880,8 +2863,7 @@
                     </header>
 
                     <div class="pto-ide-frame__pane-body twin-center-scroll is-right-collapsed">
-                      <!-- 训练进度已迁回顶栏缩略部件(.wzh-tm-widget，见 topbar-right)，
-                           中央列不再单独占一行，整网图卡填满整列高度。
+                      <!-- 训练进度在上方标题卡，整网图卡填满整列高度。
                            右侧「集群监控(infra)」栏默认收起(is-right-collapsed)，与 #twinRightColToggle
                            初始态保持一致，用户可点该按钮展开。 -->
                       <section class="twin-graph-card" aria-label="模型架构图">
@@ -2926,10 +2908,19 @@
                        面板底部「推荐展示指标」的气泡文案见该文件的 REC_HELP。 -->
                   <div class="deck-metric-dd" id="deckMetricDD">
                     <button class="btn btn-ghost" type="button" id="deckMetricDDBtn" aria-haspopup="true" aria-expanded="false" title="逐层指标曲线：选择叠加显示在整网图上的逐层指标">
-                      <span id="deckMetricDDLabel">已选 4 项层指标</span>
+                      <span id="deckMetricDDLabel">已选 1 项层指标</span>
                       <svg class="deck-metric-dd__caret" viewBox="0 0 10 6" fill="none" aria-hidden="true"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
                   </div>
+                  <button class="pto-ide-frame__window-action" id="trainLogToggle" type="button" aria-controls="dockPanelLog" aria-expanded="false" aria-pressed="false" title="打开日志" aria-label="打开日志">
+                    <svg class="pto-ide-frame__window-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"></path>
+                      <path d="M15 3v5h5"></path>
+                      <path d="M8 13h8"></path>
+                      <path d="M8 17h8"></path>
+                      <path d="M8 9h3"></path>
+                    </svg>
+                  </button>
                 </div>
               </header>
               <!-- 主题跟随页面顶栏唯一的 #themeToggle:适配器用 MutationObserver 监听
@@ -3236,10 +3227,12 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
                 <section class="capture-trend" aria-labelledby="captureMetric">
                   <div class="capture-row"><strong id="captureMetric"></strong><span id="captureRange"></span></div>
                   <div id="captureChart"></div>
-                  <div id="captureShards" role="group" aria-label="选择补采分片"></div>
                 </section>
                 <aside class="capture-summary" aria-labelledby="captureHeading">
                   <div class="capture-row"><strong id="captureHeading"></strong><span id="captureStatus"></span></div>
+                  <div id="captureProgress" class="wzh-tm-track" role="progressbar" aria-label="动态补采进度" aria-valuemin="0" hidden>
+                    <div class="wzh-tm-fill"></div>
+                  </div>
                   <p id="captureFinding" role="status"></p>
                   <div id="captureActions" data-ms-theme="calc"></div>
                 </aside>
@@ -3608,9 +3601,8 @@ MoE：256+1（top-8 路由 · EP 切分）">?</span>
       document.getElementById('bottomDockCloseBtn')?.addEventListener('click', () => setVisible(false));
       window.PtoTrainingTwinTimelineDock = { setVisible };
 
-      // 屏幕高度足够(>800)时默认展开底栏 Timeline，否则收起以给上半区留空间；
-      // 用户始终可手动切换，这里只决定初始态。
-      setVisible(window.innerHeight > 800);
+      // 独立窗口和宿主默认都展开底栏，可通过右上角按钮收起。
+      setVisible(true);
     })();
   </script>
   <script>
