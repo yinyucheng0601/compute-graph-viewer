@@ -500,13 +500,9 @@
     layer_activation_gb: 'fwd',
   };
   function metricFlow(key) { return METRIC_FLOW[key] || 'fwd'; }
-  // 默认勾每一类的 Top1,外加显式标了 defaultOn 的常驻项(单层激活值显存)
+  // 独立和嵌入大盘共用初始图层，其余指标可从工具栏添加。
   var attachedRun = document.body.hasAttribute('data-capture-host');
-  var selectedMetrics = {};
-  METRIC_DEFS.forEach(function (m) {
-    // 嵌入的性能任务给进度、采集页签留出高度，其余曲线仍可从下拉菜单勾选。
-    if (attachedRun ? m.key === 'layer_fwd_bwd_latency' : m.rank === 1 || m.defaultOn) selectedMetrics[m.key] = true;
-  });
+  var selectedMetrics = {layer_fwd_bwd_latency: true};
 
   // 事故层(与问题标注一致):L33 q_proj 溢出 / L35 低精长尾 / L38 router 塌缩。曲线在这些层做出
   // 与问题一致的形变,让"整网哪几层有问题"在曲线与红色标注上互相印证。
@@ -1076,14 +1072,14 @@
     var host = document.getElementById(HOST_ID);
     if (!host || !global.PtoModelArchitecture3dDeck) return;
 
-    // The short embedded viewport only has space for the main operator labels.
+    // Keep the overview readable above the dock in both window modes.
     var preset = global.PtoModelArchitecture3dDeck.PRESETS['openpangu-flash'];
     var landmarks = ['attn_all_gather', 'q_a_norm', 'attention_core', 'attn_reduce_scatter',
       'pre_mlp_norm', 'expert_pool', 'moe_branch_add', 'block_post_norm'];
     controller = global.PtoModelArchitecture3dDeck.render(host, {
       preset: 'openpangu-flash',
-      config: attachedRun ? {sideRows: preset.sideRows.filter(row => landmarks.includes(row.ids[0]))} : undefined,
-      get showSideLabels() { return !attachedRun || host.clientWidth >= 500; },
+      config: {sideRows: preset.sideRows.filter(row => landmarks.includes(row.ids[0]))},
+      get showSideLabels() { return host.clientWidth >= 500; },
       initialView: OVERVIEW_VIEW,
       initialTheme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
       showChrome: false,          // 工具栏用页面自己那条 .opv-topbar,不出组件自带的

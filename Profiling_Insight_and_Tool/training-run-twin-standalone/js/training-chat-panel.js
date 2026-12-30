@@ -4,6 +4,8 @@
 // 作答,而不是解读离线性能分析报告。训练态由 training-run-twin.js 暴露的 window.twinGetTrainingContext()
 // 实时读取,本文件不维护自己的训练状态副本。
 (function () {
+  // The host provides chat and the embedded document has no local storage.
+  if (document.documentElement.dataset.embed === 'monitoring') return;
   const $ = (id) => document.getElementById(id);
 
   const DEEPSEEK = {

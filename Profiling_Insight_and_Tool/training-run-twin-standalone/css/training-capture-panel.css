@@ -1,4 +1,27 @@
-/* Keep the same time machine when the standalone window chrome is hidden. */
+/* The dashboard is shared. Only standalone window controls belong to the outer shell. */
+html[data-embed="hardware"] .dc-board-header,
+html[data-embed="monitoring"] .pto-ide-frame__standalone-chrome { display: none !important; }
+html[data-embed="monitoring"] .train-twin-page > .pto-ide-frame { padding: var(--space-2); }
+html[data-embed="monitoring"] .twin-center-scroll { padding-right: 0; }
+html:not([data-embed]) .dc-board-header { margin-inline: var(--space-2); }
+#opvHost[data-embed="1"] { grid-template-rows: minmax(48px, auto) minmax(0, 1fr); }
+#opvHost .opv-topbar { padding-block: var(--space-2); }
+#opvHost .opv-actions { flex-wrap: wrap; }
+@media (max-width: 960px) {
+  .twin-center-scroll.is-right-collapsed:not(.is-left-collapsed) { grid-template-columns: minmax(180px, 34%) minmax(0, 1fr) 0; }
+  #accuracySmoothSlot .twin-accuracy-smooth span,
+  #opvHost .opv-actions :is(.seg-lbl, .tsep) { display: none; }
+  #accuracySmoothSlot input { width: clamp(52px, 10vw, 96px); }
+  #opvHost .opv-topbar { padding: var(--space-1) var(--space-2); gap: var(--space-2); }
+  #opvHost .opv-actions { gap: var(--space-1); justify-content: flex-end; }
+  #opvHost .opv-actions button { padding-inline: var(--space-2); min-width: 28px; }
+}
+@media (max-width: 720px) {
+  #opvHost .opv-topbar { align-items: flex-start; }
+  #opvHost .wzh-graph-inline-title { line-height: 28px; }
+  #opvHost .opv-actions .segbtn { padding-inline: var(--space-1); }
+  #bottomDock .twin-dock-tab { padding-inline: var(--space-1); }
+}
 .dc-board-header:not([hidden]) {
   display: flex;
   flex: none;
@@ -11,8 +34,7 @@
 }
 .dc-board-header .dc-title,
 .capture-row,
-#captureActions,
-#captureShards {
+#captureActions {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -45,7 +67,7 @@
 .dc-board-header[data-phase="done"] .wzh-tm-fill::after { animation: none; opacity: 0; }
 .dc-board-header .wzh-tm-widget { padding: var(--space-2); margin-inline: calc(-1 * var(--space-2)); }
 /* A newly attached job already has history. Do not animate it up from zero. */
-[data-capture-host] .dc-board-header:not([data-phase="finishing"]) .wzh-tm-fill { transition: none; }
+[data-capture-host] .dc-board-header .wzh-tm-fill { transition: none; }
 .dc-board-header .wzh-tm-fill::after { animation-duration: 6s; }
 .dc-board-header .wzh-tm-compact,
 .dc-board-header .wzh-tm-track { flex: 1; min-width: 0; }
@@ -74,15 +96,16 @@
 }
 #captureChart { min-width: 0; min-height: 0; position: relative; }
 #captureChart > svg { position: absolute; inset: 0; height: 100%; width: 100%; }
-#captureShards {
-  min-width: 0;
-  overflow-x: auto;
-  gap: var(--space-1);
-  scrollbar-width: thin;
+#captureProgress {
+  width: 100%;
+  height: var(--space-2);
+  cursor: default;
 }
-#captureShards:empty, #captureActions:empty { display: none; }
-#captureShards button { flex: 1; }
-#captureShards button, .capture-entry button {
+#captureProgress .wzh-tm-fill { transition: none; background: var(--primary); }
+#captureProgress .wzh-tm-fill::after { animation: none; }
+#captureStatus { white-space: nowrap; }
+#captureActions:empty { display: none; }
+.capture-entry button {
   font: var(--type-body-sm, var(--text-body-sm));
   min-height: 28px;
   padding-inline: var(--space-2);
@@ -91,9 +114,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding: var(--space-6);
 }
 .capture-summary:where(:not(.msds-capability-card)) {
-  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--surface-2);
 }
@@ -102,6 +125,16 @@
   /* MS Tools Design System 0.1.8, themes/tokens.css. V2 has its own theme root. */
   --capability-gradient: linear-gradient(115deg, #ff9275, #c477e9 28%, #6268f3 52%, #35bce9 76%, #64dbd3);
   align-self: start;
+}
+/* Reserve room for the progress line and the chart axis only in the capture tab. */
+@media (min-width: 520px) {
+  [data-capture-host] #bottomDock:has(#dockPanelCapture:not([hidden])) {
+    min-height: min(240px, 48vh);
+  }
+}
+@media (max-width: 1024px) {
+  [data-capture-host] .capture-summary { padding: var(--space-4); gap: var(--space-1); }
+  .capture-summary .capture-row { row-gap: var(--space-1); }
 }
 #captureActions { flex-wrap: wrap; }
 .capture-entry {
@@ -118,19 +151,20 @@
 #bottomDock .twin-dock-tablist { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .twin-dock-tablist .twin-dock-tab { flex: none; white-space: nowrap; }
 @media (min-width: 520px) and (max-width: 760px) {
-  #dockPanelCapture:not([hidden]) { grid-template-columns: minmax(0, 1fr) 44%; gap: var(--space-2); }
-  #captureShards button { padding-inline: var(--space-1); }
+  #dockPanelCapture:not([hidden]) { grid-template-columns: minmax(0, 1fr) max(268px, 47%); gap: var(--space-2); }
+  [data-capture-host] .capture-summary { padding: var(--space-3); }
   .capture-trend .capture-row { gap: 0; }
 }
 @media (max-width: 519px) {
   #dockPanelCapture:not([hidden]) { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
   .capture-trend { min-height: 172px; }
-  .capture-summary { grid-row: 1; padding: var(--space-2); gap: var(--space-1); }
+  .capture-summary { grid-row: 1; gap: var(--space-1); }
   .capture-entry { grid-template-columns: 76px minmax(0, 1fr) auto; }
 }
 @media (max-height: 640px) {
+  #bottomDock:not([hidden]) { min-height: min(236px, 44vh); }
   #dockPanelCapture:not([hidden]) { padding: var(--space-1) var(--space-2); }
-  .capture-summary { padding: var(--space-2); gap: var(--space-1); }
+  .capture-summary { gap: var(--space-1); }
   .capture-trend { grid-template-rows: auto minmax(64px, 1fr); }
 }
 @media (max-width: 480px) {
